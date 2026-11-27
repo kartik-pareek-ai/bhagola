@@ -90,13 +90,13 @@ export function CesiumViewport({
         // Weighted, precise feel (Google Earth / Maps-like): Cesium's default
         // zoomFactor 5.0 is far too aggressive for wheel/trackpad input.
         ssc.zoomFactor = 1.7
-        // Small bodies (Moon-sized and below) get damped inertia — at
+        // Small bodies (Moon-sized and below) get near-zero inertia — at
         // Earth-sized defaults a tiny drag flings a 600 km moon off-screen.
         const smallBody = bodyId !== 'earth' &&
           Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000) < 2e6
-        ssc.inertiaSpin = smallBody ? 0.5 : 0.85
-        ssc.inertiaTranslate = smallBody ? 0.5 : 0.85
-        ssc.inertiaZoom = smallBody ? 0.45 : 0.82
+        ssc.inertiaSpin = smallBody ? 0.2 : 0.85
+        ssc.inertiaTranslate = smallBody ? 0.2 : 0.85
+        ssc.inertiaZoom = smallBody ? 0.2 : 0.82
         ssc.maximumMovementRatio = smallBody ? 0.025 : 0.04
         // Body-radius-proportional zoom bounds — Cesium's defaults assume an
         // Earth-sized globe, which makes zoom erratic on 11 km moons.
@@ -137,6 +137,16 @@ export function CesiumViewport({
           globe.enableLighting = false
           viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#0a0f1a')
           viewer.scene.globe.showGroundAtmosphere = false
+          // WGS84 environment leftovers are built once at Viewer creation and
+          // do NOT follow the globe swap: the skyAtmosphere shell (~6,500 km
+          // radius) engulfs small bodies and its scattering renders blue/black
+          // triangle artifacts, fog was enabled for WGS84, scene.moon orbits
+          // the Earth ellipsoid, and scene.ellipsoid still reports WGS84.
+          // Neutralize all of them; skyBox (starfield) and sun stay.
+          viewer.scene.fog.enabled = false
+          if (viewer.scene.skyAtmosphere) viewer.scene.skyAtmosphere.show = false
+          if (viewer.scene.moon) viewer.scene.moon.show = false
+          ;(viewer.scene as unknown as { _ellipsoid: unknown })._ellipsoid = ellipsoid
           // Tight near/far ratio is critical on small bodies: Cesium's
           // default near=1 m against far=R*40 gives a ~4e-8 depth range on
           // Charon-class bodies → z-fighting that tears the globe open.
@@ -250,8 +260,13 @@ export function CesiumViewport({
             sscT.minimumPickingTerrainDistanceWithInertia = minR * 63e-5
             sscT.minimumCollisionTerrainHeight = minR * 0.0025
             sscT._minimumCollisionTerrainHeight = minR * 0.0025
-            sscT.minimumTrackBallHeight = minR * 1.175
-            sscT._minimumTrackBallHeight = minR * 1.175
+            // Tiny threshold: below it Cesium falls back to first-person
+            // look mode. Keeping it near the surface means drags over open
+            // space orbit the body (rotate3D) instead of dead-looking FPS
+            // look — the Cesium default (1.175 × radius) forced look mode
+            // across almost the whole usable camera range on small bodies.
+            sscT.minimumTrackBallHeight = minR * 0.02
+            sscT._minimumTrackBallHeight = minR * 0.02
           }
           const ell = activeEllipsoid.current ?? undefined
           let carto = Cesium.Cartographic.fromCartesian(cam.positionWC, ell)

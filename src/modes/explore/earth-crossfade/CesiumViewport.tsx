@@ -90,10 +90,14 @@ export function CesiumViewport({
         // Weighted, precise feel (Google Earth / Maps-like): Cesium's default
         // zoomFactor 5.0 is far too aggressive for wheel/trackpad input.
         ssc.zoomFactor = 1.7
-        ssc.inertiaSpin = 0.85
-        ssc.inertiaTranslate = 0.85
-        ssc.inertiaZoom = 0.82
-        ssc.maximumMovementRatio = 0.04
+        // Small bodies (Moon-sized and below) get damped inertia — at
+        // Earth-sized defaults a tiny drag flings a 600 km moon off-screen.
+        const smallBody = bodyId !== 'earth' &&
+          Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000) < 2e6
+        ssc.inertiaSpin = smallBody ? 0.5 : 0.85
+        ssc.inertiaTranslate = smallBody ? 0.5 : 0.85
+        ssc.inertiaZoom = smallBody ? 0.45 : 0.82
+        ssc.maximumMovementRatio = smallBody ? 0.025 : 0.04
         // Body-radius-proportional zoom bounds — Cesium's defaults assume an
         // Earth-sized globe, which makes zoom erratic on 11 km moons.
         const bodyR =
@@ -133,6 +137,10 @@ export function CesiumViewport({
           globe.enableLighting = false
           viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#0a0f1a')
           viewer.scene.globe.showGroundAtmosphere = false
+          // Tight near/far ratio is critical on small bodies: Cesium's
+          // default near=1 m against far=R*40 gives a ~4e-8 depth range on
+          // Charon-class bodies → z-fighting that tears the globe open.
+          viewer.scene.camera.frustum.near = Math.max(0.5, R * 1e-4)
           viewer.scene.camera.frustum.far = R * 40
           if (cfg?.textureUrl) {
             viewer.imageryLayers.addImageryProvider(

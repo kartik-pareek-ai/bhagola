@@ -26,7 +26,7 @@ const MODES: ModeCard[] = [
     index: '02',
     title: 'GENESIS SANDBOX',
     desc: 'N-Body gravity & custom universe simulator',
-    badge: 'IN DEVELOPMENT',
+    badge: 'LIVE',
     badgeClass: 'border-hud-amber/50 bg-hud-amber/10 text-hud-amber',
     ring: 'hover:border-hud-amber/60 data-[sel=true]:border-hud-amber data-[sel=true]:shadow-[0_0_28px_rgba(255,179,71,0.25)]',
   },

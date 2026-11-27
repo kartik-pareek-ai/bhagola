@@ -33,12 +33,6 @@ export function HudRoot({ bus }: { bus: CameraCommandBus }) {
   const actions = useHudActionStore((s) => s.actions)
   const exitToLaunchpad = useModeStore((s) => s.exitToLaunchpad)
   const appMode = useModeStore((s) => s.mode)
-  // Privacy + CPU: the webcam feed and MediaPipe loop have no purpose on the
-  // Genesis mission screen — release them whenever Mode 02 is active.
-  useEffect(() => {
-    if (appMode === 'genesis' && active) stop()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appMode])
   const [guideOpen, setGuideOpen] = useState(false)
   const guideSuppressed = useRef(false)
   // Auto-show the gesture guide the moment hand tracking goes live — once
@@ -112,8 +106,12 @@ export function HudRoot({ bus }: { bus: CameraCommandBus }) {
 
           {/* Right: navigator, view, status, contextual action, audio, hands */}
           <div className="flex shrink-0 items-center gap-2.5 text-[11px] font-semibold leading-none tracking-[0.18em]">
-            <BodyNavigator />
-            <ViewMenu />
+            {appMode === 'explore' && (
+              <>
+                <BodyNavigator />
+                <ViewMenu />
+              </>
+            )}
             <span className="hud-pulse-dot hidden items-center gap-1.5 text-hud-dim md:inline-flex">
               <span className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-hud-teal text-hud-teal' : 'bg-hud-dim text-hud-dim'}`} />
               {STATUS_TEXT[status]}
@@ -183,17 +181,22 @@ export function HudRoot({ bus }: { bus: CameraCommandBus }) {
         <GestureIndicator />
       </div>
 
-      {/* Bottom-center mission clock */}
-      <SimClockPill />
+      {/* Mode-01-only widgets — Mode 02 renders its own HUD stack */}
+      {appMode === 'explore' && (
+        <>
+          {/* Bottom-center mission clock */}
+          <SimClockPill />
 
-      {/* Bottom-right telemetry */}
-      <TelemetryPanel />
+          {/* Bottom-right telemetry */}
+          <TelemetryPanel />
+        </>
+      )}
 
       {/* Holographic aim reticle (hand fingertip / mouse) */}
       <AimReticle bus={bus} />
 
-      {/* Gesture control guide modal */}
-      {guideOpen && <GestureGuide onClose={closeGuide} />}
+      {/* Gesture control guide modal — Mode 01 gestures only */}
+      {guideOpen && appMode === 'explore' && <GestureGuide onClose={closeGuide} />}
     </div>
   )
 }

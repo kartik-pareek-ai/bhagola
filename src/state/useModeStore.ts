@@ -3,12 +3,18 @@ import { create } from 'zustand'
 export type AppMode = 'explore' | 'genesis'
 export type LaunchPhase = 'launchpad' | 'preloading' | 'active'
 
-// QA/automation bypass: ?surface=<body> and ?autostart=1 skip the launchpad
-// and preloader entirely so headless checks land directly in the app.
+// QA/automation bypass: ?surface=<body>, ?autostart=1 and ?mode=<id> skip the
+// launchpad and preloader entirely so headless checks land directly in-app.
 export function bypassesLaunchpad(): boolean {
   if (typeof window === 'undefined') return false
   const p = new URLSearchParams(window.location.search)
-  return p.has('surface') || p.get('autostart') === '1'
+  return p.has('surface') || p.has('mode') || p.get('autostart') === '1'
+}
+
+function initialMode(): AppMode {
+  if (typeof window === 'undefined') return 'explore'
+  const m = new URLSearchParams(window.location.search).get('mode')
+  return m === 'genesis' || m === 'sandbox' ? 'genesis' : 'explore'
 }
 
 interface ModeState {
@@ -25,7 +31,7 @@ interface ModeState {
 
 export const useModeStore = create<ModeState>((set, get) => ({
   phase: bypassesLaunchpad() ? 'active' : 'launchpad',
-  mode: 'explore',
+  mode: initialMode(),
   pendingMode: null,
   dprMax: 1.75,
   selectMode: (mode) => set({ pendingMode: mode }),

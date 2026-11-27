@@ -287,9 +287,18 @@ export function ExploreMode({ bus }: { bus: CameraCommandBus }) {
   }, [resetNonce])
 
   // Dev/verification hook: ?surface=<bodyId> auto-opens the surface globe.
+  // The param is consumed on read so a refresh can't retrigger the dive.
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get('surface')
+    const params = new URLSearchParams(window.location.search)
+    const id = params.get('surface')
     if (!id || !SURFACE_BODY_IDS.has(id)) return
+    params.delete('surface')
+    const qs = params.toString()
+    window.history.replaceState(
+      null,
+      '',
+      window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash
+    )
     const t = setTimeout(() => focusSurfaceMap(id), 1500)
     return () => clearTimeout(t)
   }, [focusSurfaceMap])

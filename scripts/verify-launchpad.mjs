@@ -40,16 +40,13 @@ await page.waitForTimeout(1200)
 t = await bodyText()
 console.log('5 back to launchpad:', t.includes('SELECT MODE'))
 
-// 4) Mode 02 → genesis → back
-await page.getByRole('button', { name: /GENESIS SANDBOX/ }).click()
-await page.getByRole('button', { name: /▶ START/ }).click()
-await page.waitForTimeout(2000)
+// 4) Mode 02 card is locked (IN DEVELOPMENT) — not selectable
 t = await bodyText()
-console.log('6 genesis:', t.includes('GENESIS PHYSICS SANDBOX') && t.includes('BACK TO LAUNCHPAD'))
-await page.getByRole('button', { name: /BACK TO LAUNCHPAD/ }).click()
-await page.waitForTimeout(1000)
-t = await bodyText()
-console.log('7 launchpad again:', t.includes('SELECT MODE'))
+const genesisBtn = page.getByRole('button', { name: /GENESIS SANDBOX/ })
+console.log('6 genesis locked:', await genesisBtn.isDisabled() && t.includes('IN DEVELOPMENT'))
+await genesisBtn.click({ force: true }).catch(() => {})
+await page.waitForTimeout(400)
+console.log('6 genesis still launchpad:', (await bodyText()).includes('SELECT MODE'))
 
 // 5) QA bypasses
 await page.goto('http://localhost:5173/?autostart=1', { waitUntil: 'domcontentloaded' })

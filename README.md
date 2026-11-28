@@ -12,7 +12,7 @@ watching the sky move.
 - **Cinematic launchpad** — a live 3D tour (Earth → Moon → nebula → miniature
   solar system → back to Earth) rendered with React Three Fiber behind a
   tactical-glass mission UI.
-- **Living solar system** — Sun, 8 planets + Pluto, 20+ moons on live
+- **Living solar system** — Sun, 8 planets + Pluto, 12 moons on live
   parent-relative orbits (Pluto's 17° inclined, eccentric path included),
   asteroid belt, GPU-instanced Kuiper Belt with scattered high-inclination
   objects, comet, and a Milky Way skybox.
@@ -76,7 +76,7 @@ for `/cesium` and `/textures`. Cesium's CSP requires `'unsafe-eval'` +
 
 - `?surface=<bodyId>` URL param auto-opens a body's surface globe
   (e.g. `/?surface=moon`, `/?surface=mars`, `/?surface=sun`) — useful for QA.
-- `?autostart=1` bypasses the launchpad and enters Mode 01 directly.
+- `?autostart=1` bypasses the launchpad and enters the app directly.
 - `scripts/verify-*.mjs` — headless-Chrome walkthroughs (launchpad flow,
   gestures, mute, Pluto, stress). Require `playwright-core` (devDependency)
   and a system Chrome/Edge install.

@@ -68,21 +68,17 @@ allOk &= await flashCheck('launchpad->preloader', async () => {
 await page.waitForSelector('canvas', { timeout: 30000 }).catch(() => {})
 await page.waitForTimeout(3000)
 
-// Explore -> MENU -> launchpad -> Mode 02 -> genesis -> back
+// Explore -> MENU -> launchpad -> re-enter explore
 const menu = page.locator('button', { hasText: 'MENU' }).first()
 if (await menu.count()) {
   allOk &= await flashCheck('explore->menu->launchpad', () => menu.click())
   await page.waitForTimeout(1200)
-  allOk &= await flashCheck('launchpad->genesis', async () => {
-    await page.locator('button', { hasText: /GENESIS/i }).first().click()
+  allOk &= await flashCheck('launchpad->explore', async () => {
+    await page.locator('button', { hasText: /EXPLORE REALITY/i }).first().click()
     const start = page.locator('button', { hasText: /INITIALIZE|START/i }).first()
     if (await start.count()) await start.click()
   })
   await page.waitForTimeout(2500)
-  const back = page.locator('button', { hasText: /LAUNCHPAD|BACK/i }).first()
-  if (await back.count()) {
-    allOk &= await flashCheck('genesis->launchpad', () => back.click())
-  }
 }
 
 // Surface explorer round-trip on Earth

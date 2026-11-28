@@ -9,7 +9,6 @@ interface ModeCard {
   badge: string
   badgeClass: string
   ring: string
-  locked?: boolean
 }
 
 const MODES: ModeCard[] = [
@@ -21,16 +20,6 @@ const MODES: ModeCard[] = [
     badge: 'LIVE',
     badgeClass: 'border-hud-sky/50 bg-hud-sky/10 text-hud-sky',
     ring: 'hover:border-hud-sky/60 data-[sel=true]:border-hud-sky data-[sel=true]:shadow-[0_0_28px_rgba(56,189,248,0.25)]',
-  },
-  {
-    id: 'genesis',
-    index: '02',
-    title: 'GENESIS SANDBOX',
-    desc: 'N-Body gravity & custom universe simulator',
-    badge: 'IN DEVELOPMENT',
-    badgeClass: 'border-hud-amber/50 bg-hud-amber/10 text-hud-amber',
-    ring: 'hover:border-hud-amber/60 data-[sel=true]:border-hud-amber data-[sel=true]:shadow-[0_0_28px_rgba(255,179,71,0.25)]',
-    locked: true,
   },
 ]
 
@@ -70,7 +59,7 @@ export function Launchpad() {
             BHA<span className="text-hud-amber drop-shadow-[0_0_18px_rgba(255,179,71,0.5)]">GOLA</span>
           </h1>
           <p className="mt-3 font-mono text-[10px] font-medium tracking-[0.42em] text-hud-dim">
-            3D CELESTIAL OBSERVATORY &amp; PHYSICS SANDBOX
+            3D CELESTIAL OBSERVATORY
           </p>
         </div>
 
@@ -82,12 +71,9 @@ export function Launchpad() {
               <button
                 key={m.id}
                 data-sel={sel}
-                disabled={m.locked}
-                onClick={() => !m.locked && selectMode(m.id)}
-                className={`hud-glass hud-corner hud-btn pointer-events-auto w-64 rounded-xl border p-5 text-left transition-all duration-150 ${
-                  m.locked
-                    ? 'cursor-not-allowed border-white/10 opacity-50'
-                    : `cursor-pointer ${m.ring} ${sel ? 'bg-white/[0.06]' : 'border-white/10'}`
+                onClick={() => selectMode(m.id)}
+                className={`hud-glass hud-corner hud-btn pointer-events-auto w-64 cursor-pointer rounded-xl border p-5 text-left transition-all duration-150 ${m.ring} ${
+                  sel ? 'bg-white/[0.06]' : 'border-white/10'
                 }`}
               >
                 <div className="flex items-center justify-between">
@@ -111,7 +97,7 @@ export function Launchpad() {
                     sel ? 'text-hud-sky' : 'text-hud-dim/50'
                   }`}
                 >
-                  {m.locked ? '🔒 UNDER DEVELOPMENT' : sel ? '▸ SELECTED' : '○ TAP TO SELECT'}
+                  {sel ? '▸ SELECTED' : '○ TAP TO SELECT'}
                 </div>
               </button>
             )

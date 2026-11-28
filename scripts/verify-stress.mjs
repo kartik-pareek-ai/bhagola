@@ -14,7 +14,7 @@ page.on('pageerror', () => unhandled++)
 
 const t = () => page.evaluate(() => document.body.innerText)
 
-// --- Rapid launchpad -> explore -> genesis -> launchpad x3 ---
+// --- Rapid launchpad -> explore -> launchpad x3 ---
 await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded' })
 await page.waitForTimeout(2000)
 for (let i = 0; i < 3; i++) {
@@ -23,11 +23,6 @@ for (let i = 0; i < 3; i++) {
   await page.waitForSelector('canvas', { timeout: 60000 })
   await page.waitForTimeout(1200)
   await page.getByRole('button', { name: /← MENU/ }).click()
-  await page.waitForTimeout(800)
-  await page.getByRole('button', { name: /GENESIS SANDBOX/ }).click()
-  await page.getByRole('button', { name: /▶ START/ }).click()
-  await page.waitForTimeout(1200)
-  await page.getByRole('button', { name: /BACK TO LAUNCHPAD/ }).click()
   await page.waitForTimeout(800)
 }
 console.log('1 rapid mode x3 survived:', (await t()).includes('SELECT MODE'))

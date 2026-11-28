@@ -11,8 +11,7 @@ watching the sky move.
 
 - **Cinematic launchpad** — a live 3D tour (Earth → Moon → nebula → miniature
   solar system → back to Earth) rendered with React Three Fiber behind a
-  tactical-glass mission UI. Two modes: **Explore Reality** and **Genesis
-  Sandbox** (in development).
+  tactical-glass mission UI.
 - **Living solar system** — Sun, 8 planets + Pluto, 20+ moons on live
   parent-relative orbits (Pluto's 17° inclined, eccentric path included),
   asteroid belt, GPU-instanced Kuiper Belt with scattered high-inclination
@@ -87,7 +86,7 @@ for `/cesium` and `/textures`. Cesium's CSP requires `'unsafe-eval'` +
 ```
 src/
   data/       body + moon datasets (NASA-sourced values)
-  modes/      explore + genesis modes — solar system scene, surface globe
+  modes/      explore mode — solar system scene, surface globe
   input/      camera command bus + MediaPipe hand-tracking pipeline
   hud/        launchpad, preloader, telemetry, navigator, clock, guides
   audio/      ambient engine + voice narration

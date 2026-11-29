@@ -14,9 +14,13 @@ class FakeUtterance {
   }
 }
 
+const flush = () => new Promise((r) => setTimeout(r, 120))
+
 beforeEach(() => {
   speak.mockClear()
   cancel.mockClear()
+  // Drop any narration still queued by a previous test.
+  audioEngine.cancelSpeech()
   // Ensure unmuted baseline regardless of test order.
   if (audioEngine.isMuted) audioEngine.toggleMute()
   Object.defineProperty(window, 'speechSynthesis', {
@@ -27,14 +31,17 @@ beforeEach(() => {
 })
 
 describe('audioEngine mute behavior', () => {
-  it('speaks when unmuted and cancels in-flight speech', () => {
+  it('speaks when unmuted and cancels in-flight speech', async () => {
     audioEngine.speak('Target lock. Earth.', true)
-    expect(speak).toHaveBeenCalledTimes(1)
     expect(cancel).toHaveBeenCalled() // speak() cancels before queueing
+    await flush()
+    expect(speak).toHaveBeenCalledTimes(1)
+    expect(speak.mock.calls[0][0].text).toBe('Target lock. Earth.')
   })
 
-  it('mute cancels active narration instantly and blocks new speech', () => {
+  it('mute cancels active narration instantly and blocks new speech', async () => {
     audioEngine.speak('Mars telemetry.', true)
+    await flush()
     speak.mockClear()
     cancel.mockClear()
 
@@ -43,14 +50,16 @@ describe('audioEngine mute behavior', () => {
     expect(cancel).toHaveBeenCalledTimes(1) // instant kill
 
     audioEngine.speak('Should never play.', true)
+    await flush()
     expect(speak).not.toHaveBeenCalled()
   })
 
-  it('unmute re-allows speech without replaying stale utterances', () => {
+  it('unmute re-allows speech without replaying stale utterances', async () => {
     audioEngine.toggleMute() // mute
     audioEngine.toggleMute() // unmute
     speak.mockClear()
     audioEngine.speak('Fresh narration.', true)
+    await flush()
     expect(speak).toHaveBeenCalledTimes(1)
   })
 

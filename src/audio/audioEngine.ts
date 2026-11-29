@@ -11,6 +11,8 @@ class AudioEngine {
   private listeners = new Set<Listener>()
   private lastVoiceAt = 0
   private lastSpoken = ''
+  private speakTimer: number | null = null
+  private primed = false
 
   get isMuted() {
     return this.muted
@@ -92,6 +94,23 @@ class AudioEngine {
     this.ambientGain.gain.linearRampToValueAtTime(0.6, ctx.currentTime + 3)
   }
 
+  /**
+   * One-time gesture primer: the first real pointer/key interaction creates
+   * or resumes the AudioContext inside a user gesture, so ambient audio is
+   * never left suspended by the browser's autoplay policy.
+   */
+  primeOnGesture() {
+    if (this.primed || typeof window === 'undefined') return
+    this.primed = true
+    const kick = () => {
+      this.init()
+      window.removeEventListener('pointerdown', kick)
+      window.removeEventListener('keydown', kick)
+    }
+    window.addEventListener('pointerdown', kick)
+    window.addEventListener('keydown', kick)
+  }
+
   /** Rising/falling whoosh — call on zoom bursts, dives, locks. */
   whoosh(intensity = 1) {
     if (!this.ctx || !this.master || this.muted) return
@@ -137,6 +156,10 @@ class AudioEngine {
 
   /** Kill any in-flight narration instantly — safe to call anytime. */
   cancelSpeech() {
+    if (this.speakTimer !== null) {
+      clearTimeout(this.speakTimer)
+      this.speakTimer = null
+    }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel()
   }
 
@@ -173,7 +196,20 @@ class AudioEngine {
     u.rate = 1.05
     u.pitch = 0.6
     u.volume = 0.9
-    window.speechSynthesis.speak(u)
+    const voices = window.speechSynthesis.getVoices?.() ?? []
+    const en =
+      voices.find((v) => v.lang === 'en-US') ??
+      voices.find((v) => v.lang?.startsWith('en'))
+    if (en) u.voice = en
+    // Defer one tick: cancel()+speak() in the same synchronous block can be
+    // swallowed by the browser's speech queue, silently dropping narration.
+    if (this.speakTimer !== null) clearTimeout(this.speakTimer)
+    this.speakTimer = window.setTimeout(() => {
+      this.speakTimer = null
+      if (this.muted) return
+      window.speechSynthesis.resume?.()
+      window.speechSynthesis.speak(u)
+    }, 80)
   }
 }
 

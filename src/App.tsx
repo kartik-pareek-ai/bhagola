@@ -1,10 +1,11 @@
-import { Suspense, lazy, useMemo } from 'react'
+import { Suspense, lazy, useEffect, useMemo } from 'react'
 import { createCameraCommandBus } from './input/CameraCommandBus'
 import { MODES, DEFAULT_MODE } from './modes/mode.registry'
 import { HudRoot } from './hud/HudRoot'
 import { Launchpad } from './hud/Launchpad'
 import { Preloader } from './hud/Preloader'
 import { useModeStore } from './state/useModeStore'
+import { audioEngine } from './audio/audioEngine'
 import type { CameraCommandBus } from './input/CameraCommandBus'
 import type { ComponentType } from 'react'
 
@@ -18,6 +19,10 @@ const FallbackMode = modeComponents.get(DEFAULT_MODE)!
 
 export default function App() {
   const bus = useMemo(() => createCameraCommandBus(), [])
+  // First real click/key resumes the Web Audio graph inside a user gesture —
+  // without this the browser parks the AudioContext suspended and all
+  // ambient/whoosh/tick audio stays silent.
+  useEffect(() => audioEngine.primeOnGesture(), [])
   const phase = useModeStore((s) => s.phase)
   const mode = useModeStore((s) => s.mode)
   const ActiveMode = modeComponents.get(mode) ?? FallbackMode

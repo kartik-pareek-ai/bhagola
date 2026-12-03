@@ -98,6 +98,21 @@ export function CesiumViewport({
         ssc.inertiaTranslate = smallBody ? 0.2 : 0.85
         ssc.inertiaZoom = smallBody ? 0.2 : 0.82
         ssc.maximumMovementRatio = smallBody ? 0.025 : 0.04
+        // Wheel zoom is handled manually for EVERY body (see onWheel below).
+        // Cesium's built-in wheel path only binds plain WHEEL — trackpad pinch
+        // arrives as wheel+ctrlKey and modifier matching is exact, so pinch
+        // zoom was completely dead on Earth while working on every other
+        // body. The manual handler accepts all modifiers and zooms toward
+        // the cursor instead of the screen center.
+        const zt = ssc.zoomEventTypes as (
+          | import('cesium').CameraEventType
+          | { eventType: import('cesium').CameraEventType }
+        )[]
+        ssc.zoomEventTypes = zt.filter(
+          (t) =>
+            (typeof t === 'object' ? t.eventType : t) !==
+            Cesium.CameraEventType.WHEEL
+        )
         // Body-radius-proportional zoom bounds — Cesium's defaults assume an
         // Earth-sized globe, which makes zoom erratic on 11 km moons.
         const bodyR =
@@ -115,13 +130,6 @@ export function CesiumViewport({
           // Disabled here — the onTick handler enforces a min-altitude floor
           // instead, which reliably prevents underground zoom.
           viewer.scene.screenSpaceCameraController.enableCollisionDetection = false
-          // Wheel zoom is handled manually below — Cesium's built-in wheel
-          // zoom computes distances against the WGS84 controller ellipsoid
-          // and flings the camera to ~6,000 km on small bodies.
-          const zt = ssc.zoomEventTypes as import('cesium').CameraEventType[]
-          ssc.zoomEventTypes = zt.filter(
-            (t) => t !== Cesium.CameraEventType.WHEEL
-          )
           // --- Non-Earth body: scaled ellipsoid + single-tile NASA map -------
           const cfg = surfaceConfigFor(bodyId)
           const R = Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000) // meters
@@ -250,8 +258,13 @@ export function CesiumViewport({
           // "height" computes as ~−6,200 km, so wheel zoom distances explode
           // and the camera is flung to thousands of km. Re-assert each tick:
           // the globe swap can reset the controller's cached ellipsoid.
-          const activeEll = activeEllipsoid.current
-          if (activeEll) {
+          // Earth falls back to WGS84 — the thresholds land within a few
+          // percent of Cesium's own defaults, except minimumTrackBallHeight
+          // which drops from 7,500 km to ~127 km so sky-drags orbit instead
+          // of dropping into first-person look mode through most of the
+          // usable camera range (same feel as every other body).
+          const activeEll = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
+          {
             const sscT = ssc as unknown as Record<string, unknown>
             const minR = activeEll.minimumRadius
             sscT._ellipsoid = activeEll
@@ -296,32 +309,33 @@ export function CesiumViewport({
         viewer.clock.onTick.addEventListener(onTick)
         removeTick = () => viewer?.clock.onTick.removeEventListener(onTick)
 
-        // Manual cursor-anchored wheel zoom for scaled bodies. Multiplicative
-        // distance steps keep the feel consistent from Phobos (100 km) to the
-        // Sun (696k km), and the distance clamp guarantees the camera can
-        // never cross the surface regardless of scroll speed.
-        if (bodyId !== 'earth') {
+        // Manual cursor-anchored wheel zoom for EVERY body. Multiplicative
+        // distance steps keep the feel consistent from Phobos (100 km) to
+        // Earth (6,371 km), pinch/ctrl+scroll works because no modifier is
+        // filtered out, and the distance clamp guarantees the camera can
+        // never cross the surface regardless of scroll speed. On Earth the
+        // tileset-aware collision clamp still keeps the camera above rooftops.
+        {
           const el = containerRef.current
           const onWheel = (e: WheelEvent) => {
             if (!viewer) return
             const cam = viewer.camera
-            const ell = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
+            const boundEll = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
+            const boundR = boundEll.maximumRadius
             const minH = activeEllipsoid.current
-              ? Math.max(50, activeEllipsoid.current.maximumRadius * 0.005)
+              ? Math.max(50, boundR * 0.005)
               : 50
-            const maxH = activeEllipsoid.current
-              ? activeEllipsoid.current.maximumRadius * 12
-              : 2_000_000
+            const maxH = boundR * 12
             const rect = el?.getBoundingClientRect()
             if (!rect) return
             const winPos = new Cesium.Cartesian2(
               e.clientX - rect.left,
               e.clientY - rect.top
             )
-            let target = cam.pickEllipsoid(winPos, ell)
+            let target = cam.pickEllipsoid(winPos, boundEll)
             if (!target) {
-              const c = Cesium.Cartographic.fromCartesian(cam.positionWC, ell)
-              target = ell.cartographicToCartesian(c)
+              const c = Cesium.Cartographic.fromCartesian(cam.positionWC, boundEll)
+              target = boundEll.cartographicToCartesian(c)
             }
             const toCam = Cesium.Cartesian3.subtract(
               cam.positionWC,

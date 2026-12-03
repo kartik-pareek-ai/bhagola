@@ -334,7 +334,11 @@ export function CesiumViewport({
             )
             let target = cam.pickEllipsoid(winPos, boundEll)
             if (!target) {
+              // Cursor over open sky — zoom toward the surface point below
+              // the camera. (Reconstructing the camera's own cartographic
+              // including height collapses dist to ~0 and swallows the event.)
               const c = Cesium.Cartographic.fromCartesian(cam.positionWC, boundEll)
+              c.height = 0
               target = boundEll.cartographicToCartesian(c)
             }
             const toCam = Cesium.Cartesian3.subtract(
@@ -351,11 +355,15 @@ export function CesiumViewport({
               dist,
               new Cesium.Cartesian3()
             )
-            cam.position = Cesium.Cartesian3.add(
+            // cam.position is in the camera's local frame — after the hand
+            // gesture rig calls camera.lookAt() the transform is non-identity,
+            // so the world-space destination must be converted first.
+            const worldDest = Cesium.Cartesian3.add(
               target,
               Cesium.Cartesian3.multiplyByScalar(dir, newDist, new Cesium.Cartesian3()),
               new Cesium.Cartesian3()
             )
+            cam.position = cam.worldToCameraCoordinatesPoint(worldDest)
             e.preventDefault()
           }
           el?.addEventListener('wheel', onWheel, { passive: false })

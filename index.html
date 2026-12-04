@@ -5,6 +5,41 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
+      name="description"
+      content="Bhagola — an interactive 3D celestial observatory and planetary surface explorer in the browser by Kartik Pareek. Fly between planets, trace orbits and explore deep-sky objects with real ephemeris data and hand tracking. Built with React, Three.js, CesiumJS and MediaPipe."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Bhagola — 3D Celestial Observatory by Kartik Pareek" />
+    <meta
+      property="og:description"
+      content="Interactive 3D observatory in the browser — planets, orbits, deep-sky objects, real ephemeris data and hand tracking. By Kartik Pareek, B.Tech CSE (AI/ML), Poornima University."
+    />
+    <meta property="og:url" content="https://bhagola.pages.dev/" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Bhagola",
+        "alternateName": "Bhagola 3D Celestial Observatory",
+        "url": "https://bhagola.pages.dev/",
+        "description": "Interactive 3D celestial observatory and planetary surface explorer in the browser — planets, orbits, deep-sky objects, real ephemeris data and hand tracking.",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "Web",
+        "author": {
+          "@type": "Person",
+          "name": "Kartik Pareek",
+          "url": "https://kartik-pareek-ai.github.io/freefall-portfolio/",
+          "sameAs": [
+            "https://github.com/kartik-pareek-ai",
+            "https://www.linkedin.com/in/kartikpareekai",
+            "https://x.com/kartikpareek108",
+            "https://orcid.org/0009-0001-8373-8179"
+          ]
+        },
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+      }
+    </script>
+    <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' https://cdn.jsdelivr.net; worker-src 'self' blob:; connect-src 'self' https: wss: ws:; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; media-src 'self' blob:"
     />
@@ -17,7 +52,7 @@
     <script>
       window.CESIUM_BASE_URL = '/cesium/'
     </script>
-    <title>BHAGOLA — 3D Celestial Observatory</title>
+    <title>Bhagola — 3D Celestial Observatory by Kartik Pareek</title>
   </head>
   <body>
     <div id="root"></div>

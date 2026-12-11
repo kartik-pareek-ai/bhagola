@@ -4,6 +4,8 @@ import {
   SURFACE_HANDOFF_FRAC,
   effectiveRadiusKm,
   computeBodyCesiumView,
+  surfaceClearanceMeters,
+  minOrbitRangeForAltitude,
 } from './earthCrossfade'
 import * as THREE from 'three'
 
@@ -34,5 +36,31 @@ describe('surface-explorer dive contract', () => {
     expect(effectiveRadiusKm(11.3)).toBe(100)
     expect(effectiveRadiusKm(3390)).toBe(3390)
     expect(effectiveRadiusKm(696340)).toBe(696340)
+  })
+})
+
+describe('surface zoom altitude floor', () => {
+  // Camera altitude for a lookAt() sitting `range` from a surface target on
+  // a sphere: hypot(R + range·sin(pitch), range·cos(pitch)) - R.
+  const altitudeForRange = (R: number, range: number, pitch: number) =>
+    Math.hypot(R + range * Math.sin(Math.abs(pitch)), range * Math.cos(pitch)) - R
+
+  it('Earth keeps a 120 m clearance', () => {
+    expect(surfaceClearanceMeters(true, 6371000)).toBe(120)
+  })
+
+  it('small bodies scale the clearance but never drop below 50 m', () => {
+    expect(surfaceClearanceMeters(false, 6371000)).toBeCloseTo(31855, 0)
+    expect(surfaceClearanceMeters(false, 100000)).toBe(500)
+    expect(surfaceClearanceMeters(false, 1000)).toBe(50)
+  })
+
+  it('the minimum pinched range stays above the surface', () => {
+    const R = 6371000
+    const pitch = -1.05
+    const clearance = surfaceClearanceMeters(true, R)
+    const range = minOrbitRangeForAltitude(R, clearance, pitch)
+    expect(range).toBeGreaterThan(0)
+    expect(altitudeForRange(R, range, pitch)).toBeCloseTo(clearance, 0)
   })
 })

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type MutableRefObject } from 'react'
 import type { CesiumViewState } from './earthCrossfade'
 import { surfaceConfigFor } from './surfaceBodies'
-import { effectiveRadiusKm } from './earthCrossfade'
+import {
+  effectiveRadiusKm,
+  minOrbitRangeForAltitude,
+  surfaceClearanceMeters,
+} from './earthCrossfade'
 import type { CameraCommandBus } from '../../../input/CameraCommandBus'
 import { useHandStore } from '../../../input/hand/useHandStore'
 
@@ -45,6 +49,11 @@ export function CesiumViewport({
   const pendingView = useRef<CesiumViewState | null>(null)
   const lastReadoutRef = useRef(0)
   const activeEllipsoid = useRef<import('cesium').Ellipsoid | null>(null)
+  const bodyRadiusM =
+    bodyId === 'earth'
+      ? 6371000
+      : Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000)
+  const minAltitudeM = surfaceClearanceMeters(bodyId === 'earth', bodyRadiusM)
 
   useEffect(() => {
     let cancelled = false
@@ -115,14 +124,54 @@ export function CesiumViewport({
         )
         // Body-radius-proportional zoom bounds — Cesium's defaults assume an
         // Earth-sized globe, which makes zoom erratic on 11 km moons.
-        const bodyR =
-          bodyId === 'earth'
-            ? 6371000
-            : Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000)
-        ssc.minimumZoomDistance =
-          bodyId === 'earth' ? 50 : Math.max(50, bodyR * 0.005)
-        ssc.maximumZoomDistance = bodyR * 12
+        ssc.minimumZoomDistance = minAltitudeM
+        ssc.maximumZoomDistance = bodyRadiusM * 12
         ;(window as unknown as { __cv?: unknown }).__cv = { viewer, ssc }
+
+        // --- Ground-aware altitude floor -------------------------------
+        // Clamping "distance from the cursor pick" is not clamping altitude:
+        // an oblique camera can sit a few metres above the surface while the
+        // picked point is kilometres away. Sample the RENDERED ground (Google
+        // Photorealistic 3D Tiles / terrain are not part of the ellipsoid) and
+        // keep the camera `minAltitudeM` above it, so zoom can never dive
+        // through buildings or the globe and make Earth vanish.
+        let sampleCache = {
+          lon: Number.NaN,
+          lat: Number.NaN,
+          at: 0,
+          height: 0,
+        }
+        const groundHeightAt = (carto: import('cesium').Cartographic): number => {
+          const now = performance.now()
+          const moved =
+            !Number.isFinite(sampleCache.lon) ||
+            Math.abs(carto.longitude - sampleCache.lon) > 2e-4 ||
+            Math.abs(carto.latitude - sampleCache.lat) > 2e-4
+          if (!moved && now - sampleCache.at < 400) return sampleCache.height
+          let h = 0
+          try {
+            const sampled = viewer?.scene.sampleHeight(carto)
+            if (typeof sampled === 'number' && Number.isFinite(sampled)) {
+              h = sampled
+            } else {
+              const globeHeight = viewer?.scene.globe?.getHeight(carto)
+              if (typeof globeHeight === 'number' && Number.isFinite(globeHeight)) {
+                h = globeHeight
+              }
+            }
+          } catch {
+            // Height sampling is best-effort — fall back to sea level.
+          }
+          sampleCache = {
+            lon: carto.longitude,
+            lat: carto.latitude,
+            at: now,
+            height: h,
+          }
+          return h
+        }
+        const cameraFloor = (carto: import('cesium').Cartographic) =>
+          Math.max(0, groundHeightAt(carto)) + minAltitudeM
 
         if (bodyId !== 'earth') {
           // Scaled-ellipsoid globe: Cesium's collision detection misbehaves
@@ -281,20 +330,27 @@ export function CesiumViewport({
             sscT.minimumTrackBallHeight = minR * 0.02
             sscT._minimumTrackBallHeight = minR * 0.02
           }
-          const ell = activeEllipsoid.current ?? undefined
-          let carto = Cesium.Cartographic.fromCartesian(cam.positionWC, ell)
-          // Hard altitude floor for EVERY body — wheel spam or steep tilts
-          // must never push the camera underground (negative altitude).
-          // Non-Earth: max(50 m, 0.5% of body radius); Earth: 50 m (real
-          // terrain/tiles handle the rest).
           const floorEllipsoid = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
-          const floorR = activeEllipsoid.current?.maximumRadius ?? 6371000
-          const minH = activeEllipsoid.current ? Math.max(50, floorR * 0.005) : 50
-          if (carto.height < minH) {
-            cam.position = floorEllipsoid.cartographicToCartesian(
-              new Cesium.Cartographic(carto.longitude, carto.latitude, minH)
-            )
-            carto = Cesium.Cartographic.fromCartesian(cam.positionWC, ell)
+          let carto = Cesium.Cartographic.fromCartesian(cam.positionWC, floorEllipsoid)
+          // Hard altitude floor for EVERY body — wheel spam, pinch dives or
+          // steep tilts must never push the camera underground. Sampling the
+          // 3D Tiles is only worth it near the surface.
+          if (carto.height < 30000) {
+            const minH = cameraFloor(carto)
+            if (carto.height < minH) {
+              const lifted = new Cesium.Cartographic(
+                carto.longitude,
+                carto.latitude,
+                minH
+              )
+              // cam.position lives in the camera's local frame — convert the
+              // world-space destination, otherwise a lookAt() transform (hand
+              // rig) turns the clamp into a teleport.
+              cam.position = cam.worldToCameraCoordinatesPoint(
+                floorEllipsoid.cartographicToCartesian(lifted)
+              )
+              carto = Cesium.Cartographic.fromCartesian(cam.positionWC, floorEllipsoid)
+            }
           }
           const now = performance.now()
           if (now - lastReadoutRef.current < 300) return
@@ -321,11 +377,7 @@ export function CesiumViewport({
             if (!viewer) return
             const cam = viewer.camera
             const boundEll = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
-            const boundR = boundEll.maximumRadius
-            const minH = activeEllipsoid.current
-              ? Math.max(50, boundR * 0.005)
-              : 50
-            const maxH = boundR * 12
+            const maxH = boundEll.maximumRadius * 12
             const rect = el?.getBoundingClientRect()
             if (!rect) return
             const winPos = new Cesium.Cartesian2(
@@ -348,8 +400,14 @@ export function CesiumViewport({
             )
             const dist = Cesium.Cartesian3.magnitude(toCam)
             if (dist < 1) return
-            const factor = Math.pow(1.25, e.deltaY / 100)
-            const newDist = Cesium.Math.clamp(dist * factor, minH, maxH)
+            // Trackpads emit huge deltas; one event must never teleport the
+            // camera through the surface before the next frame can clamp it.
+            const factor = Cesium.Math.clamp(
+              Math.pow(1.25, e.deltaY / 100),
+              1 / 3,
+              3
+            )
+            const newDist = Cesium.Math.clamp(dist * factor, 1, maxH)
             const dir = Cesium.Cartesian3.divideByScalar(
               toCam,
               dist,
@@ -358,11 +416,21 @@ export function CesiumViewport({
             // cam.position is in the camera's local frame — after the hand
             // gesture rig calls camera.lookAt() the transform is non-identity,
             // so the world-space destination must be converted first.
-            const worldDest = Cesium.Cartesian3.add(
+            let worldDest = Cesium.Cartesian3.add(
               target,
               Cesium.Cartesian3.multiplyByScalar(dir, newDist, new Cesium.Cartesian3()),
               new Cesium.Cartesian3()
             )
+            // Stop at the ground under the destination, not at a fixed
+            // distance from the pick point (see cameraFloor).
+            const destCarto = Cesium.Cartographic.fromCartesian(worldDest, boundEll)
+            if (destCarto) {
+              const floorH = cameraFloor(destCarto)
+              if (destCarto.height < floorH) {
+                destCarto.height = floorH
+                worldDest = boundEll.cartographicToCartesian(destCarto, worldDest)
+              }
+            }
             cam.position = cam.worldToCameraCoordinatesPoint(worldDest)
             e.preventDefault()
           }
@@ -481,6 +549,7 @@ export function CesiumViewport({
           cesiumRef={cesiumRef}
           ellipsoidRef={activeEllipsoid}
           radiusKm={radiusKm}
+          minAltitudeM={minAltitudeM}
           onExit={onExit}
         />
       )}
@@ -526,7 +595,6 @@ const PINCH_ZOOM_RATE = 0.9 // exponential range shrink per second while pinched
 const DIVE_RATE = 0.8
 const PULLBACK_RATE = 0.6
 const CAMERA_PITCH = -1.05 // rad below horizon — oblique surface view
-const MIN_RANGE_FRAC = 1.02
 // Hard zoom-out ceiling — the body can never shrink to a dot or leave view.
 const MAX_RANGE_FRAC = 4.5
 
@@ -542,6 +610,7 @@ function CesiumGestureRig({
   cesiumRef,
   ellipsoidRef,
   radiusKm,
+  minAltitudeM,
   onExit,
 }: {
   bus: CameraCommandBus
@@ -549,10 +618,17 @@ function CesiumGestureRig({
   cesiumRef: MutableRefObject<typeof import('cesium') | null>
   ellipsoidRef: MutableRefObject<import('cesium').Ellipsoid | null>
   radiusKm: number
+  minAltitudeM: number
   onExit: () => void
 }) {
   const rig = useRef<RigState | null>(null)
   const bodyR = Math.max(1e5, effectiveRadiusKm(radiusKm) * 1000)
+  // lookAt range is a straight-line distance from a surface target, so the
+  // old `radius × 1.02` floor put the oblique camera FAR UNDER the ground
+  // (Earth vanished on a pinch dive). Derive the floor from the altitude we
+  // want instead.
+  const minRange = minOrbitRangeForAltitude(bodyR, minAltitudeM, CAMERA_PITCH)
+  const maxRange = bodyR * MAX_RANGE_FRAC
 
   useEffect(() => {
     let raf = 0
@@ -612,8 +688,12 @@ function CesiumGestureRig({
         s = {
           tLon: carto.longitude,
           tLat: clampVal(carto.latitude, -1.5, 1.5),
-          range: Math.max(carto.height, bodyR * MIN_RANGE_FRAC) /
-            Math.max(0.4, Math.sin(Math.abs(CAMERA_PITCH))),
+          range: clampVal(
+            Math.max(carto.height, minAltitudeM) /
+              Math.max(0.4, Math.sin(Math.abs(CAMERA_PITCH))),
+            minRange,
+            maxRange
+          ),
         }
         rig.current = s
       }
@@ -634,7 +714,7 @@ function CesiumGestureRig({
       if (frame.pinch) range *= Math.exp(-PINCH_ZOOM_RATE * dt)
       if (frame.dive) range *= Math.exp(-DIVE_RATE * dt)
       if (frame.inspect) range *= Math.exp(PULLBACK_RATE * dt)
-      s.range = Math.min(Math.max(range, bodyR * MIN_RANGE_FRAC), bodyR * MAX_RANGE_FRAC)
+      s.range = Math.min(Math.max(range, minRange), maxRange)
 
       const ell = ellipsoidRef.current ?? undefined
       const target = Cesium.Cartesian3.fromRadians(s.tLon, s.tLat, 0, ell)
@@ -650,7 +730,7 @@ function CesiumGestureRig({
       if (v) v.scene.screenSpaceCameraController.enableInputs = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bus, onExit, bodyR])
+  }, [bus, onExit, bodyR, minAltitudeM, minRange, maxRange])
 
   return null
 }

@@ -40,6 +40,40 @@ export function effectiveRadiusKm(radiusKm: number): number {
   return Math.max(100, radiusKm)
 }
 
+// Minimum camera altitude above the sampled ground in the surface explorer.
+// Zooming is only limited by distance-from-pick in a naive setup, so an
+// oblique camera could reach ~0 km altitude, sink into the 3D Tiles/terrain
+// and the globe seemed to vanish. The Earth floor is aerial but close enough
+// to read streets (Google Photorealistic detail holds up here).
+export const EARTH_SURFACE_CLEARANCE_M = 120
+export const BODY_SURFACE_CLEARANCE_FRAC = 0.005
+
+export function surfaceClearanceMeters(
+  isEarth: boolean,
+  radiusMeters: number
+): number {
+  return isEarth
+    ? EARTH_SURFACE_CLEARANCE_M
+    : Math.max(50, radiusMeters * BODY_SURFACE_CLEARANCE_FRAC)
+}
+
+// Smallest lookAt range that keeps the camera `altitudeMeters` above a
+// spherical body of `radiusMeters` at the given pitch. Exact for a sphere:
+// with s = sin(|pitch|), altitude(r) = hypot(R + r·s, r·cos(pitch)) - R.
+// Solving altitude(r) = h gives this root (the other one is negative).
+export function minOrbitRangeForAltitude(
+  radiusMeters: number,
+  altitudeMeters: number,
+  pitchRad: number
+): number {
+  const s = Math.sin(Math.abs(pitchRad))
+  const rs = radiusMeters * s
+  return (
+    -rs +
+    Math.sqrt(rs * rs + 2 * radiusMeters * altitudeMeters + altitudeMeters * altitudeMeters)
+  )
+}
+
 // Generic body→Cesium view for non-Earth surface exploration. Scene units are
 // non-linearly scaled, so altitude is approximated from the approach fraction
 // of the body radius rather than absolute km.

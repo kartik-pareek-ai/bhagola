@@ -287,20 +287,36 @@ export function ExploreMode({ bus }: { bus: CameraCommandBus }) {
   }, [resetNonce])
 
   // Dev/verification hook: ?surface=<bodyId> auto-opens the surface globe.
-  // The param is consumed on read so a refresh can't retrigger the dive.
+  // The param is consumed only AFTER the globe opens: StrictMode re-runs
+  // effects (setup → cleanup → setup), so consuming it up front made the
+  // second setup find nothing and the globe never opened. The body registry
+  // also fills late (lazily loaded planet meshes), so poll briefly.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const id = params.get('surface')
+    const id = new URLSearchParams(window.location.search).get('surface')
     if (!id || !SURFACE_BODY_IDS.has(id)) return
-    params.delete('surface')
-    const qs = params.toString()
-    window.history.replaceState(
-      null,
-      '',
-      window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash
-    )
-    const t = setTimeout(() => focusSurfaceMap(id), 1500)
-    return () => clearTimeout(t)
+    let attempts = 0
+    let timer = 0
+    const consumeParam = () => {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get('surface') !== id) return
+      params.delete('surface')
+      const qs = params.toString()
+      window.history.replaceState(
+        null,
+        '',
+        window.location.pathname + (qs ? `?${qs}` : '') + window.location.hash
+      )
+    }
+    const tryOpen = () => {
+      if (bodyRegistry.get(id)) {
+        consumeParam()
+        focusSurfaceMap(id)
+        return
+      }
+      if (++attempts < 40) timer = window.setTimeout(tryOpen, 500)
+    }
+    timer = window.setTimeout(tryOpen, 1500)
+    return () => clearTimeout(timer)
   }, [focusSurfaceMap])
 
   // Publish the contextual surface-explorer action into the unified HUD header.

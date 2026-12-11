@@ -400,14 +400,25 @@ export function CesiumViewport({
             )
             const dist = Cesium.Cartesian3.magnitude(toCam)
             if (dist < 1) return
-            // Trackpads emit huge deltas; one event must never teleport the
-            // camera through the surface before the next frame can clamp it.
+            // Normalize wheel/trackpad deltas to "pixels" first: Firefox
+            // reports lines (deltaMode 1) and some devices report pages
+            // (deltaMode 2), which made one notch feel ~33x too weak.
+            const delta =
+              e.deltaMode === 1
+                ? e.deltaY * 33
+                : e.deltaMode === 2
+                  ? e.deltaY * 100
+                  : e.deltaY
+            // Softer step than before (1.25 → 1.12 per wheel notch) so zoom
+            // creeps instead of jumping, and one huge trackpad event can
+            // never teleport the camera through the surface.
             const factor = Cesium.Math.clamp(
-              Math.pow(1.25, e.deltaY / 100),
-              1 / 3,
-              3
+              Math.pow(1.12, delta / 100),
+              1 / 2,
+              2
             )
             const newDist = Cesium.Math.clamp(dist * factor, 1, maxH)
+            const zoomingIn = newDist < dist
             const dir = Cesium.Cartesian3.divideByScalar(
               toCam,
               dist,
@@ -427,6 +438,14 @@ export function CesiumViewport({
             if (destCarto) {
               const floorH = cameraFloor(destCarto)
               if (destCarto.height < floorH) {
+                // Zoom-in at the floor: stop dead. Pinning only the altitude
+                // still keeps the destination's lon/lat, so extra scroll
+                // steps slid the camera sideways across the map (the next
+                // house crept toward the viewer). Refuse the move instead.
+                if (zoomingIn) {
+                  e.preventDefault()
+                  return
+                }
                 destCarto.height = floorH
                 worldDest = boundEll.cartographicToCartesian(destCarto, worldDest)
               }

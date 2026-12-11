@@ -143,10 +143,14 @@ export function CesiumViewport({
         }
         const groundHeightAt = (carto: import('cesium').Cartographic): number => {
           const now = performance.now()
+          // Reuse a sample only for the SAME spot. The old 2e-4 rad window is
+          // ~1 km on Earth, so a cached 0 m sample from open ground could let
+          // a wheel destination sit 120 m above sea level under a rooftop a
+          // few hundred metres away. 1e-7 rad is ~0.6 m.
           const moved =
             !Number.isFinite(sampleCache.lon) ||
-            Math.abs(carto.longitude - sampleCache.lon) > 2e-4 ||
-            Math.abs(carto.latitude - sampleCache.lat) > 2e-4
+            Math.abs(carto.longitude - sampleCache.lon) > 1e-7 ||
+            Math.abs(carto.latitude - sampleCache.lat) > 1e-7
           if (!moved && now - sampleCache.at < 400) return sampleCache.height
           let h = 0
           try {
@@ -333,24 +337,25 @@ export function CesiumViewport({
           const floorEllipsoid = activeEllipsoid.current ?? Cesium.Ellipsoid.WGS84
           let carto = Cesium.Cartographic.fromCartesian(cam.positionWC, floorEllipsoid)
           // Hard altitude floor for EVERY body — wheel spam, pinch dives or
-          // steep tilts must never push the camera underground. Sampling the
-          // 3D Tiles is only worth it near the surface.
-          if (carto.height < 30000) {
-            const minH = cameraFloor(carto)
-            if (carto.height < minH) {
-              const lifted = new Cesium.Cartographic(
-                carto.longitude,
-                carto.latitude,
-                minH
-              )
-              // cam.position lives in the camera's local frame — convert the
-              // world-space destination, otherwise a lookAt() transform (hand
-              // rig) turns the clamp into a teleport.
-              cam.position = cam.worldToCameraCoordinatesPoint(
-                floorEllipsoid.cartographicToCartesian(lifted)
-              )
-              carto = Cesium.Cartographic.fromCartesian(cam.positionWC, floorEllipsoid)
-            }
+          // steep tilts must never push the camera underground. Ground
+          // sampling is only worth it near the surface, but the body minimum
+          // must hold at EVERY altitude: Jupiter's 0.5% clearance is ~350 km,
+          // far above the 30 km sampling threshold, so skipping the clamp up
+          // there left a native tilt free to drop through it.
+          const minH = carto.height < 30000 ? cameraFloor(carto) : minAltitudeM
+          if (carto.height < minH) {
+            const lifted = new Cesium.Cartographic(
+              carto.longitude,
+              carto.latitude,
+              minH
+            )
+            // cam.position lives in the camera's local frame — convert the
+            // world-space destination, otherwise a lookAt() transform (hand
+            // rig) turns the clamp into a teleport.
+            cam.position = cam.worldToCameraCoordinatesPoint(
+              floorEllipsoid.cartographicToCartesian(lifted)
+            )
+            carto = Cesium.Cartographic.fromCartesian(cam.positionWC, floorEllipsoid)
           }
           const now = performance.now()
           if (now - lastReadoutRef.current < 300) return
@@ -400,14 +405,25 @@ export function CesiumViewport({
             )
             const dist = Cesium.Cartesian3.magnitude(toCam)
             if (dist < 1) return
-            // Trackpads emit huge deltas; one event must never teleport the
-            // camera through the surface before the next frame can clamp it.
+            // Normalize wheel/trackpad deltas to "pixels" first: Firefox
+            // reports lines (deltaMode 1) and some devices report pages
+            // (deltaMode 2), which made one notch feel ~33x too weak.
+            const delta =
+              e.deltaMode === 1
+                ? e.deltaY * 33
+                : e.deltaMode === 2
+                  ? e.deltaY * 100
+                  : e.deltaY
+            // Softer step than before (1.25 → 1.12 per wheel notch) so zoom
+            // creeps instead of jumping, and one huge trackpad event can
+            // never teleport the camera through the surface.
             const factor = Cesium.Math.clamp(
-              Math.pow(1.25, e.deltaY / 100),
-              1 / 3,
-              3
+              Math.pow(1.12, delta / 100),
+              1 / 2,
+              2
             )
             const newDist = Cesium.Math.clamp(dist * factor, 1, maxH)
+            const zoomingIn = newDist < dist
             const dir = Cesium.Cartesian3.divideByScalar(
               toCam,
               dist,
@@ -427,6 +443,14 @@ export function CesiumViewport({
             if (destCarto) {
               const floorH = cameraFloor(destCarto)
               if (destCarto.height < floorH) {
+                // Zoom-in at the floor: stop dead. Pinning only the altitude
+                // still keeps the destination's lon/lat, so extra scroll
+                // steps slid the camera sideways across the map (the next
+                // house crept toward the viewer). Refuse the move instead.
+                if (zoomingIn) {
+                  e.preventDefault()
+                  return
+                }
                 destCarto.height = floorH
                 worldDest = boundEll.cartographicToCartesian(destCarto, worldDest)
               }
